@@ -1,0 +1,336 @@
+---
+title: "RNR 537 Final Project: Puma concolor occupancy in Guadalupe Canyon, Arizona and New Mexico"
+author: "Gila Goodwin"
+format: gfm
+editor: visual
+---
+
+# Introduction
+
+This code cleans, organizes, and analyzes camera trap data from Guadalupe Canyon, Arizona and New Mexico. Cameras were deployed during the dry season between April 14, 2021 and June 30, 2021. The study site covers an area of approximately 25,600 acres and spans land managed by the Bureau of Land Management, U.S. Forest Service, and private ownership. Environmental covariates that are included in this occupancy model include seasonal vegetation productivity (NDVI), Topographic Position Index (TPI), and deer detection frequency.
+
+**Problem decomposition (Week 8).** I broke the analysis into these steps: 1. Merge the DEM tiles and extract elevation at each camera station. 2. Create circular buffers around each camera station ranging in 100 meter increments from 100 - 3000 meters. 3. Calculate TPI and NDVI and extract these values at each buffer size. 4. Join the encounter histories and covariate data. 4. Build the occupancy data frame. 5. Identify the scale of effect for each covariate with AIC. 6. Fit a multi-scale pseudo-optimized single-season occupancy model.
+
+# Setup
+
+```{r}
+library(terra) 
+library(tidyverse) 
+library(unmarked) 
+```
+
+**Week 9: Reproducibility. This file lives in code/ inside my final project RStudio Project, so all paths are relative.**
+
+```{r}
+getwd()
+```
+
+# Prepare spatial data
+
+## Load and merge DEMs
+
+```{r}
+dem_az <- rast("../data_raw/Guadalupe_DEM_30m_AZ.tif") 
+dem_nm <- rast("../data_raw/Guadalupe_DEM_30m_NM.tif")
+
+guadalupe_dem <- merge(dem_az, dem_nm)
+names(guadalupe_dem) <- "DEM"
+
+# Save merged DEM to data clean folder 
+writeRaster(guadalupe_dem, "../data_clean/guadalupe_dem.tif", overwrite = T)
+
+```
+
+## Load camera station data
+
+```{r}
+# Convert CSV to SpatVector 
+camera_sites <- read_csv("../data_raw/Guadalupe_Camera_Sites.csv")
+stations_SV <- vect(camera_sites, geom = c("Longitude", "Latitude"), crs = "EPSG:4269")
+stations_SV
+```
+
+## Calculate elevation and TPI
+
+**Week 13: Iteration (for loop)**
+
+```{r}
+# Calculate elevation at each camera station 
+site_elev <- terra::extract(guadalupe_dem, stations_SV, fun = "mean")
+camera_sites$site_elev <- site_elev[, 2]
+
+# Calculate average elevation of buffers around each camera station (Week 13)
+buffer_sizes <- seq(100,3000,by = 100)
+
+for(i in 1:length(buffer_sizes)){
+  
+  buff_i <- buffer_sizes[i]
+  
+  cat("Starting buffer size =",buff_i,"\n")
+  
+  site_buffers_i <- terra::buffer(stations_SV,
+                                  width = buff_i)
+  
+  elev_buffer_i <- terra::extract(guadalupe_dem,
+                                  site_buffers_i,
+                                  fun = "mean")
+  
+  camera_sites$TMP <- elev_buffer_i$DEM
+  colnames(camera_sites)[which(colnames(camera_sites)=="TMP")] <- paste0("Elev_",buff_i)
+  
+}
+
+head(camera_sites)
+
+# Calculate TPI 
+all_TPI <- camera_sites$site_elev - camera_sites[,grep("Elev_",colnames(camera_sites))]
+colnames(all_TPI) <- paste0("TPI_",buffer_sizes)
+
+camera_sites <- cbind(camera_sites,all_TPI)
+head(camera_sites)
+```
+
+## NDVI
+
+**Week 11: Functions and Week 13: Iteration (for loop)**
+
+```{r}
+# Load NDVI data 2021-05-18
+red <- rast("../data_raw/LC08_L2SP_034038_20210518_20210528_02_T1_SR_B4.TIF")
+nir <- rast("../data_raw/LC08_L2SP_034038_20210518_20210528_02_T1_SR_B5.TIF")
+
+# Create function to calculate NDVI (Week 11)
+ndvi <- function(nir, red){
+  NDVI <- (nir - red) / (nir + red)
+  return(NDVI)
+}
+ndvi_dry <- ndvi(nir, red)
+ndvi_dry
+
+# Check crs 
+same.crs(stations_SV, guadalupe_dem)
+same.crs(guadalupe_dem, ndvi_dry)
+
+ndvi_dry <- project(ndvi_dry, guadalupe_dem, method = "bilinear")
+same.crs(guadalupe_dem, ndvi_dry)
+
+# Save NDVI to data_clean folder 
+writeRaster(ndvi_dry, "../data_clean/ndvi_dry.tif", overwrite = T)
+
+# Extract ndvi_dry at each buffer (Week 13)
+names(ndvi_dry) <- "ndvi_dry"
+for(i in 1:length(buffer_sizes)){
+  
+  buff_i <- buffer_sizes[i]
+  
+  cat("Starting buffer size =",buff_i,"\n")
+  
+  site_buffers_i <- terra::buffer(stations_SV,
+                                  width = buff_i)
+  
+  ndvi_dry_buffer_i <- terra::extract(ndvi_dry,
+                                      site_buffers_i,
+                                      fun = "mean")
+  
+  camera_sites$TMP <- ndvi_dry_buffer_i$ndvi_dry
+  colnames(camera_sites)[which(colnames(camera_sites)=="TMP")] <- paste0("NDVI_Dry_",buff_i)
+  
+}
+```
+
+## Import deer detection frequency data
+
+```{r}
+deer_dry <- read_csv("../data_raw/deer_freq_dry.csv")
+deer_dry
+```
+
+# Organize occupancy data
+
+## Import puma encounter history
+
+```{r}
+puma_dry <- read_csv("../data_raw/encounter_history_puma_dry.csv")
+puma_dry
+```
+
+## Clean encounter history data
+
+**Week 3: Data Tables (select), Week 4: Groups and Joins (inner_join), Week 12: Making Choices (if-else) and Week 13 (for loop)**
+
+```{r}
+
+# Join encounter history and covariate data frames (Week 4; inner_join)
+all_data_dry <- puma_dry |> 
+  inner_join(camera_sites, join_by(CamNumber1 == Camera_ID)) |> 
+  inner_join(deer_dry, join_by(CamNumber1))
+
+# Save all_data_dry to data_clean folder 
+write.csv(all_data_dry, "../data_clean/all_data_dry.csv")
+
+# Create matrices (Week 3; select())
+y_dry <- all_data_dry |> 
+  select(day_40:day_117) |> 
+  as.matrix()
+
+siteCovs_dry <- all_data_dry |> 
+  select(Elev_100:deer_freq) |> 
+  as.data.frame()
+
+# Check to make sure all cameras remain 
+nrow(y_dry)
+nrow(siteCovs_dry)
+
+# Z score each covariate column (Week 13)
+for (i in 1:ncol(siteCovs_dry)) {
+  siteCovs_dry[, i] <- scale(siteCovs_dry[, i])
+}
+
+# Collapse days into weekly occasions (dry season) (Week 12; if-else)
+n_occ <- floor(ncol(y_dry) / 7)   # whole weeks only; leftover days are dropped
+y_dry_week <- matrix(NA, nrow = nrow(y_dry), ncol = n_occ)
+
+for (i in 1:n_occ) {
+  cols <- ((i - 1) * 7 + 1):(i * 7)
+  
+  for (s in 1:nrow(y_dry)) {
+    vals <- y_dry[s, cols]
+    
+    if (all(is.na(vals))) {
+      y_dry_week[s, i] <- NA              # camera inactive all week
+    } else {
+      y_dry_week[s, i] <- max(vals, na.rm = TRUE)   # 1 if any detection that week
+    }
+  }
+}
+y_dry_week
+```
+
+## Explore data
+
+**Week 2: Intro to R (sum and mean functions)**
+
+```{r}
+# How many camera-weeks were inactive? (Week 2) 
+sum(is.na(y_dry_week))
+
+# How many cameras had at least one puma detection? (Week 2)
+detected_any <- rowSums(y_dry_week, na.rm = TRUE) > 0
+mean(detected_any)
+```
+
+## Create unmarked data frame 
+
+**Week 3: Data Tables (mutate), Week 6: Tidy Data (pivot_longer), and Week 7: Dates and Strings (str_extract and as_date)**
+
+```{r}
+# Pivot detection history to long format (Week 6)
+det_long <- as.data.frame(y_dry) |>
+  mutate(CamNumber1 = all_data_dry$CamNumber1) |>
+  pivot_longer(day_40:day_117, names_to = "day", values_to = "detect") |>
+  drop_na(detect)   # drops days the camera wasn't active
+det_long
+
+# Create date column (week 7: str_extract and dates)
+det_long <- det_long |> 
+  mutate(day = as.numeric(str_remove(day, "day_")), 
+         date = as_date(day - 40, origin = "2021-04-14")) 
+det_long
+
+# Pivot wider 
+det_wide <- det_long |> 
+  select(-day) |> 
+  pivot_wider(names_from = date, values_from = detect)
+det_wide
+
+# Save det_wide 
+write.csv(det_wide, "../data_clean/detection_history_dates.csv")
+         
+# Create unmarked data frame 
+umf_dry <- unmarkedFrameOccu(y=y_dry_week, siteCovs = siteCovs_dry)
+```
+
+# Pseudo-optimize covariates
+
+## TPI Scale of Effect
+
+**Week 3: Data Tables (filter) and Week 13: Iteration (for loop)**
+
+```{r}
+# Create empty data frame 
+TPI_scales_dry <- data.frame(Covariate = "TPI",
+                         Scale = seq(100, 3000, by = 100),
+                         AIC = NA)
+
+for (i in 1:nrow(TPI_scales_dry)) {
+  cov_i <- paste0(TPI_scales_dry$Covariate[i], "_", TPI_scales_dry$Scale[i])
+  umf_dry@siteCovs$cov <- siteCovs_dry[, cov_i]
+  
+  model_i <- occu(~1 ~ cov, data = umf_dry)
+  TPI_scales_dry$AIC[i] <- model_i@AIC
+}
+
+# Identify which scale has the lowest AIC (Week 3)
+TPI_scales_dry |> 
+  filter(AIC == min(AIC, na.rm = TRUE))
+```
+
+## NDVI Scale of Effect
+
+**Week 3: Data Tables (filter) and Week 13: Iteration (for loop)**
+
+```{r}
+NDVI_Dry_scales <- data.frame(Covariate = "NDVI_Dry", 
+                              Scale = seq(100, 3000, by = 100), 
+                              AIC = NA)
+for (i in 1:nrow(NDVI_Dry_scales)) {
+  cov_i <- paste0(NDVI_Dry_scales$Covariate[i], "_", NDVI_Dry_scales$Scale[i])
+  umf_dry@siteCovs$cov <- siteCovs_dry[, cov_i]
+  
+  model_i <- occu(~1 ~ cov, data = umf_dry)
+  NDVI_Dry_scales$AIC[i] <- model_i@AIC
+}
+
+# Identify which scale has the lowest AIC (Week 3)
+NDVI_Dry_scales |> 
+  filter(AIC == min(AIC, na.rm = TRUE))
+```
+
+## Plot Scale of Effect
+
+**Week 5: Data Visualization (ggplot and ggsave)**
+
+```{r}
+# Plot scale of effect (Week 5; data visualization/ggplot) 
+TPI_scales_dry |> 
+  ggplot(aes(Scale, AIC)) +
+  geom_point() +
+  geom_line() +
+  labs(title = "Scale of Effect for TPI (Dry Season)", 
+       x = "Scale (buffer radius in meters)", 
+       y = "AIC") + 
+  theme_classic()
+
+# Save TPI Scale of Effect Plot (Week 5)
+ggsave("../plots/scale_effect_TPI_dry.png")
+
+NDVI_Dry_scales |> 
+  ggplot(aes(Scale, AIC)) +
+  geom_point() +
+  geom_line() +
+  labs(title = "Scale of Effect for NDVI (Dry Season)", 
+       x = "Scale (buffer radius in meters)", 
+       y = "AIC") + 
+  theme_classic() 
+
+# Save NDVI Scale of Effect Plot (Week 5)
+ ggsave("../plots/scale_effect_NDVI_dry.png")
+```
+
+# Fit occupancy model
+
+```{r}
+# Fit multi-scale model with each covariate represented at its pseudo-optimized scale of effect
+fm.occu_RN<-occuRN(~ 1 ~ TPI_500 + NDVI_Dry_1100 + deer_freq, data=umf_dry)
+summary(fm.occu_RN)
+```
