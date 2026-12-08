@@ -1,0 +1,99 @@
+---
+title: "Peer Code Review Checklist and Reflection"
+author: "Cielo De La Rosa"
+format: docx
+editor: visual
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Checklist and Reflection
+
+In this Quarto file, you will find (a) the checklist to complete for the peer code review and (b) a short reflection about the experience.
+
+### GitHub Repo
+
+Whose repo did you review? Include the link to the repo here.
+
+*Name*: Gila Goodwin
+
+*Link to Repo*: <https://github.com/RNR-DataWrangling-Fall2026/Goodwin_RNR537_FinalProject.git>
+
+## Checklist
+
+Complete the checklist, where appropriate, based on your review. If you are in visual mode, you can actually "check" the boxes by clicking on them. If you are working in source mode, you will put an `x` inside the square brackets next to each item.
+
+Since you are reviewing a "Work in Progress" project, not all boxed might be checked; that's ok! That will not impact anyone's grade :)
+
+### 1. Repository Setup
+
+- [x] I accessed and cloned the repository.
+- [x] A README is present.
+  - [x] README explains project purpose.
+  - [ ] README includes reproduction instructions.
+
+### 2. Code Clarity & Readability
+
+- [x] Object names are descriptive.
+- [x] Code is logically structured.
+- [x] Helpful comments are included.
+- [x] Code is generally readable.
+
+**Notes / Comments**:
+
+### 3. Functionality
+
+- [x] Code runs without errors.
+- [x] Outputs match expectations or are explained.
+- [x] All file paths are relative.
+
+**Notes / Comments**:
+
+### 4. Code Organization
+
+- [x] Files and folders are logically structured.
+- [x] Workflow is understandable and modular.
+- [x] Reproducibility is supported.
+
+**Notes / Comments**:
+
+### 5. Documentation
+
+- [ ] README is complete and clear.
+- [ ] Quarto files or R scripts include informative text and/or comments.
+- [x] Data or package requirements are documented.
+
+**Notes / Comments**:
+
+ReadMe could be more descriptive with the structure of the folders by indicating what each folder contains.
+
+### 6. Suggestions for Improvement
+
+List **three** actionable suggestions:
+
+\*\*All of my inline comments start with \##### REVIEW:
+
+1.  Add more descriptive explanations in the qmd. I suggest including more thorough descriptions before each code chunk, after your section title, that descibes your thought process and/or what the code is doing. For example you calculate TPI but you don't specify what entails.
+
+2.  Use more descriptive object names. Consider using more descriptive names in your object names so that its clear what they represent, and are easy to follow as you plug them into other code later on.
+
+3.  Save specific plots. Since ggsave() automatically saves the last/most recent plot, consider assigning a name to each plot and then specifying which plot you are saving in ggsave() with the plot = argument.
+
+## Reflection
+
+Write 7-10 sentences summarizing your review experience:
+
+- What was done well?
+- What was challenging about this assignment?
+- What did you learn for your own projects?
+- How did you approach constructive feedback?
+
+**Reflection**:
+
+This experience was a bit more challenging than I anticipated because I had to review code for a project and research area I am unfamiliar with. Its one thing to review code that you wrote and are refamiliarizing yourself with but its a completely different task to review someone else's code that is entirely brand new to you. Nonetheless, it has been a good exercise in attempting to understand what code is doing without having written it. Throughout this project, I've learned that it's best practice to be as descriptive as possible, especially when working with multiple people. Reproducibility and clarity are super essential when sharing work across multiple people or working collaboratively. The for loops in this project inspired the type of for loop I want to have in my own project. I felt stuck on that part before but now I have a better idea of what I want to achieve with my for loop. When it comes to feedback, I tend to be afraid to be harsh or direct but this project is really well written and super easy to follow; I only had a few suggestions.
+
+## Submission
+
+Submit this document to the Peer Code Review Assignment on D2L. You do not need to render it (though you can if you want!).

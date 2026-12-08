@@ -30,6 +30,8 @@ getwd()
 ## Load and merge DEMs
 
 ```{r}
+##### REVIEW: consider describing what these data are. What does dem represent and why are we merging the two files? 
+
 dem_az <- rast("../data_raw/Guadalupe_DEM_30m_AZ.tif") 
 dem_nm <- rast("../data_raw/Guadalupe_DEM_30m_NM.tif")
 
@@ -44,9 +46,13 @@ writeRaster(guadalupe_dem, "../data_clean/guadalupe_dem.tif", overwrite = T)
 ## Load camera station data
 
 ```{r}
+##### REVIEW: consider adding a brief comment describing why you are setting crs to that specific code "EPSG:4269" 
+
+
 # Convert CSV to SpatVector 
 camera_sites <- read_csv("../data_raw/Guadalupe_Camera_Sites.csv")
-stations_SV <- vect(camera_sites, geom = c("Longitude", "Latitude"), crs = "EPSG:4269")
+stations_SV <- vect(camera_sites, geom = c("Longitude", "Latitude"), crs = "EPSG:4269") 
+
 stations_SV
 ```
 
@@ -82,6 +88,8 @@ for(i in 1:length(buffer_sizes)){
 
 head(camera_sites)
 
+##### REVIEW: You could describe the equation you are using to calculate TPI 
+
 # Calculate TPI 
 all_TPI <- camera_sites$site_elev - camera_sites[,grep("Elev_",colnames(camera_sites))]
 colnames(all_TPI) <- paste0("TPI_",buffer_sizes)
@@ -100,6 +108,7 @@ red <- rast("../data_raw/LC08_L2SP_034038_20210518_20210528_02_T1_SR_B4.TIF")
 nir <- rast("../data_raw/LC08_L2SP_034038_20210518_20210528_02_T1_SR_B5.TIF")
 
 # Create function to calculate NDVI (Week 11)
+##### REVIEW: Consider keeping ndvi lowercase in your function for consistency/ clarity 
 ndvi <- function(nir, red){
   NDVI <- (nir - red) / (nir + red)
   return(NDVI)
@@ -108,6 +117,7 @@ ndvi_dry <- ndvi(nir, red)
 ndvi_dry
 
 # Check crs 
+##### REVIEW: could explain the purpose of checking the crs  
 same.crs(stations_SV, guadalupe_dem)
 same.crs(guadalupe_dem, ndvi_dry)
 
@@ -169,6 +179,8 @@ all_data_dry <- puma_dry |>
 write.csv(all_data_dry, "../data_clean/all_data_dry.csv")
 
 # Create matrices (Week 3; select())
+
+##### REVIEW: consider using more descriptive object names here, its not obvious what y_dry means 
 y_dry <- all_data_dry |> 
   select(day_40:day_117) |> 
   as.matrix()
@@ -215,11 +227,13 @@ y_dry_week
 sum(is.na(y_dry_week))
 
 # How many cameras had at least one puma detection? (Week 2)
+
+##### REVIEW: You could be more descriptive in your object name, explain what is being detected 
 detected_any <- rowSums(y_dry_week, na.rm = TRUE) > 0
 mean(detected_any)
 ```
 
-## Create unmarked data frame 
+## Create unmarked data frame
 
 **Week 3: Data Tables (mutate), Week 6: Tidy Data (pivot_longer), and Week 7: Dates and Strings (str_extract and as_date)**
 
@@ -280,6 +294,9 @@ TPI_scales_dry |>
 **Week 3: Data Tables (filter) and Week 13: Iteration (for loop)**
 
 ```{r}
+
+##### REVIEW: this code looks almost identical to the one above, consider making a function that can perform the scaling with either covariate 
+
 NDVI_Dry_scales <- data.frame(Covariate = "NDVI_Dry", 
                               Scale = seq(100, 3000, by = 100), 
                               AIC = NA)
@@ -312,6 +329,8 @@ TPI_scales_dry |>
   theme_classic()
 
 # Save TPI Scale of Effect Plot (Week 5)
+
+##### REVIEW: consider explicity pointing to the plot you want to save by naming each plot and then using: plot = in the ggsave(). 
 ggsave("../plots/scale_effect_TPI_dry.png")
 
 NDVI_Dry_scales |> 
@@ -331,6 +350,8 @@ NDVI_Dry_scales |>
 
 ```{r}
 # Fit multi-scale model with each covariate represented at its pseudo-optimized scale of effect
+
+##### REVIEW: consider equal spacing in the argument data = , so its consistent throughout  
 fm.occu_RN<-occuRN(~ 1 ~ TPI_500 + NDVI_Dry_1100 + deer_freq, data=umf_dry)
 summary(fm.occu_RN)
 ```
