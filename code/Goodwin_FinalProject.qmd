@@ -29,6 +29,8 @@ getwd()
 
 ## Load and merge DEMs
 
+**This code loads Digital Elevation Models (DEMs) for the study area. Two DEMs are required because the study area spans both Arizona and New Mexico. I then merge the DEMs and save them to the clean data folder.**
+
 ```{r}
 dem_az <- rast("../data_raw/Guadalupe_DEM_30m_AZ.tif") 
 dem_nm <- rast("../data_raw/Guadalupe_DEM_30m_NM.tif")
@@ -43,6 +45,8 @@ writeRaster(guadalupe_dem, "../data_clean/guadalupe_dem.tif", overwrite = T)
 
 ## Load camera station data
 
+**This csv includes data for each camera station, including coordinates, data deployed, and if the camera was deployed in a riparian or upland area.**
+
 ```{r}
 # Convert CSV to SpatVector 
 camera_sites <- read_csv("../data_raw/Guadalupe_Camera_Sites.csv")
@@ -51,6 +55,8 @@ stations_SV
 ```
 
 ## Calculate elevation and TPI
+
+**This code calculates the elevation at each camera station, as well as Topographic Position Index (TPI) which compares the elevation of the camera station to the mean elevation around the camera station using a buffer. Positive TPI values indicate that the point is higher than the surrounding terrain (often ridges/hilltops), and negative TPI values indicate that the point is lower than the surrounding terrain (often valleys, canyons, or depressions). Following pseudo-optimization methods, I create 30 buffers around each station with radii ranging from 100 meters to 3,000 meters with 100-meter increments to identify the scale of effect for each covariate.**
 
 **Week 13: Iteration (for loop)**
 
@@ -91,6 +97,8 @@ head(camera_sites)
 ```
 
 ## NDVI
+
+**Normalized Difference Vegetation Index (NDVI) is used as a metric for vegetation productivity across the study area. NDVI data was derived from United States Geological Survey (USGS) Landsat Collection 2 Level 2 surface reflectance data at 30-m spatial resolution. I calculated NDVI using the formula: NDVI = (NIR — VIS)/(NIR + VIS).**
 
 **Week 11: Functions and Week 13: Iteration (for loop)**
 
@@ -140,6 +148,8 @@ for(i in 1:length(buffer_sizes)){
 
 ## Import deer detection frequency data
 
+**Deer detection frequency was calculated by dividing the daily total number of deer detections by the total number of active camera days, per camera site.**
+
 ```{r}
 deer_dry <- read_csv("../data_raw/deer_freq_dry.csv")
 deer_dry
@@ -149,12 +159,16 @@ deer_dry
 
 ## Import puma encounter history
 
+**Puma encounter history was processed using Camera Base (v1.8; Tobler, 2022), a data-management tool designed to manage, store, and analyze data from camera trap surveys. Detections were considered independent if they were separated by at least 60 minutes.**
+
 ```{r}
 puma_dry <- read_csv("../data_raw/encounter_history_puma_dry.csv")
 puma_dry
 ```
 
 ## Clean encounter history data
+
+**We aggregated data into 7-day sequential encounter occasions, and assigned camera sites a value of ‘1’ if at least one independent puma detection occurred within a 7-day interval, ‘0’ if the camera was active but no pumas were detected, and NA if the camera was inactive for the entire week. A week with at least one active day was treated as sampled. Only complete 7-day occasions were retained, so leftover days at the end of each season were dropped.**
 
 **Week 3: Data Tables (select), Week 4: Groups and Joins (inner_join), Week 12: Making Choices (if-else) and Week 13 (for loop)**
 
@@ -219,19 +233,19 @@ detected_any <- rowSums(y_dry_week, na.rm = TRUE) > 0
 mean(detected_any)
 ```
 
-## Create unmarked data frame 
+## Create unmarked data frame
 
 **Week 3: Data Tables (mutate), Week 6: Tidy Data (pivot_longer), and Week 7: Dates and Strings (str_extract and as_date)**
 
 ```{r}
-# Pivot detection history to long format (Week 6)
+# Pivot detection history to long format (Week 3; Week 6)
 det_long <- as.data.frame(y_dry) |>
   mutate(CamNumber1 = all_data_dry$CamNumber1) |>
   pivot_longer(day_40:day_117, names_to = "day", values_to = "detect") |>
   drop_na(detect)   # drops days the camera wasn't active
 det_long
 
-# Create date column (week 7: str_extract and dates)
+# Create date column (week 7: str_remove and dates)
 det_long <- det_long |> 
   mutate(day = as.numeric(str_remove(day, "day_")), 
          date = as_date(day - 40, origin = "2021-04-14")) 
@@ -251,6 +265,8 @@ umf_dry <- unmarkedFrameOccu(y=y_dry_week, siteCovs = siteCovs_dry)
 ```
 
 # Pseudo-optimize covariates
+
+**These methods evaluate and retain the scale for each covariate that yields the strongest empirical support.**
 
 ## TPI Scale of Effect
 
@@ -329,8 +345,10 @@ NDVI_Dry_scales |>
 
 # Fit occupancy model
 
+**Fit single-season Royle-Nichols model to estimate expected site-use intensity (λ) from variation in detection across stations.**
+
 ```{r}
-# Fit multi-scale model with each covariate represented at its pseudo-optimized scale of effect
-fm.occu_RN<-occuRN(~ 1 ~ TPI_500 + NDVI_Dry_1100 + deer_freq, data=umf_dry)
+# Fit multi-scale Royle-Nichols model with each covariate represented at its pseudo-optimized scale of effect
+fm.occu_RN <- occuRN(~ 1 ~ TPI_500 + NDVI_Dry_1100 + deer_freq, data = umf_dry)
 summary(fm.occu_RN)
 ```
